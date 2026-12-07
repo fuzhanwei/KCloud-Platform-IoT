@@ -26,6 +26,7 @@ import org.laokou.common.storage.Table;
 import org.laokou.common.storage.model.enums.IoTDBColumnType;
 
 import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -54,6 +55,9 @@ public class IoTDB extends AbstractDataSource {
 	private static final int QUERY_TIMEOUT_SECONDS = 5;
 
 	private static final String SHOW_DATABASES_SQL = "SHOW DATABASES";
+
+	private static final String TABLE_COLUMNS_SQL = "SELECT column_name, datatype, category FROM information_schema.columns "
+			+ "WHERE database = ? AND table_name = ?";
 
 	private volatile HikariDataSource hikariDataSource;
 
@@ -99,11 +103,11 @@ public class IoTDB extends AbstractDataSource {
 			if (tableModel) {
 				statement.execute(statements.get(0));
 				statement.execute(statements.get(1));
-				validateTableModelSchema(statement, iotdbConfig.getDbName(), table.getName(), table, true);
+				validateTableModelSchema(connection, iotdbConfig.getDbName(), table.getName(), table, true);
 				for (int index = 2; index < statements.size(); index++) {
 					statement.execute(statements.get(index));
 				}
-				validateTableModelSchema(statement, iotdbConfig.getDbName(), table.getName(), table, false);
+				validateTableModelSchema(connection, iotdbConfig.getDbName(), table.getName(), table, false);
 			}
 			else {
 				ensureDatabase(statement, iotdbConfig.getDatabasePath());
@@ -226,18 +230,23 @@ public class IoTDB extends AbstractDataSource {
 		return List.copyOf(tableModelColumns);
 	}
 
-	static void validateTableModelSchema(Statement statement, String databaseName, String tableName, Table table,
+	static void validateTableModelSchema(Connection connection, String databaseName, String tableName, Table table,
 			boolean allowMissingColumns) throws SQLException {
-		String qualifiedTableName = quoteTableIdentifier(validateTableIdentifier(databaseName, "database name")) + "."
-				+ quoteTableIdentifier(validateTableIdentifier(tableName, "table name"));
+		String validatedDatabaseName = validateTableIdentifier(databaseName, "database name");
+		String validatedTableName = validateTableIdentifier(tableName, "table name");
 		List<TableModelColumn> expectedColumns = buildTableModelColumns(table);
 		Map<String, ExistingTableColumn> existingColumns = new HashMap<>();
-		try (ResultSet results = statement.executeQuery("DESCRIBE " + qualifiedTableName)) {
-			while (results.next()) {
-				String columnName = results.getString("ColumnName");
-				if (columnName != null && !columnName.isBlank()) {
-					existingColumns.put(columnName.trim().toLowerCase(Locale.ROOT),
-							new ExistingTableColumn(results.getString("DataType"), results.getString("Category")));
+		try (PreparedStatement statement = connection.prepareStatement(TABLE_COLUMNS_SQL)) {
+			statement.setQueryTimeout(QUERY_TIMEOUT_SECONDS);
+			statement.setString(1, validatedDatabaseName);
+			statement.setString(2, validatedTableName);
+			try (ResultSet results = statement.executeQuery()) {
+				while (results.next()) {
+					String columnName = results.getString("column_name");
+					if (columnName != null && !columnName.isBlank()) {
+						existingColumns.put(columnName.trim().toLowerCase(Locale.ROOT),
+								new ExistingTableColumn(results.getString("datatype"), results.getString("category")));
+					}
 				}
 			}
 		}

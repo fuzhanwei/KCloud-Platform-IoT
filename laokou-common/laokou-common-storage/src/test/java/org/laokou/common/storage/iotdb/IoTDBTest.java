@@ -26,6 +26,8 @@ import org.laokou.common.storage.model.valueobject.SourceV;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.mockito.Mockito;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
@@ -241,19 +243,25 @@ class IoTDBTest {
 		Table table = new Table();
 		table.setName("sensor_reading");
 		table.setColumns(Set.of(temperature));
-		Statement statement = Mockito.mock(Statement.class);
+		Connection connection = Mockito.mock(Connection.class);
+		PreparedStatement statement = Mockito.mock(PreparedStatement.class);
 		ResultSet columns = Mockito.mock(ResultSet.class);
-		Mockito.when(statement.executeQuery("DESCRIBE \"factory\".\"sensor_reading\"")).thenReturn(columns);
+		Mockito.when(connection.prepareStatement(
+				"SELECT column_name, datatype, category FROM information_schema.columns WHERE database = ? AND table_name = ?"))
+			.thenReturn(statement);
+		Mockito.when(statement.executeQuery()).thenReturn(columns);
 		Mockito.when(columns.next()).thenReturn(true, false);
-		Mockito.when(columns.getString("ColumnName")).thenReturn("temperature");
-		Mockito.when(columns.getString("DataType")).thenReturn("DOUBLE");
-		Mockito.when(columns.getString("Category")).thenReturn("FIELD");
+		Mockito.when(columns.getString("column_name")).thenReturn("temperature");
+		Mockito.when(columns.getString("datatype")).thenReturn("DOUBLE");
+		Mockito.when(columns.getString("category")).thenReturn("FIELD");
 
 		Assertions
 			.assertThatThrownBy(
-					() -> IoTDB.validateTableModelSchema(statement, config.getDbName(), table.getName(), table, true))
+					() -> IoTDB.validateTableModelSchema(connection, config.getDbName(), table.getName(), table, true))
 			.isInstanceOf(SQLException.class)
 			.hasMessageContaining("conflicts");
+		Mockito.verify(statement).setString(1, "factory");
+		Mockito.verify(statement).setString(2, "sensor_reading");
 	}
 
 	@Test
@@ -265,19 +273,25 @@ class IoTDBTest {
 		Table table = new Table();
 		table.setName("sensor_reading");
 		table.setColumns(Set.of(region));
-		Statement statement = Mockito.mock(Statement.class);
+		Connection connection = Mockito.mock(Connection.class);
+		PreparedStatement statement = Mockito.mock(PreparedStatement.class);
 		ResultSet columns = Mockito.mock(ResultSet.class);
-		Mockito.when(statement.executeQuery("DESCRIBE \"factory\".\"sensor_reading\"")).thenReturn(columns);
+		Mockito.when(connection.prepareStatement(
+				"SELECT column_name, datatype, category FROM information_schema.columns WHERE database = ? AND table_name = ?"))
+			.thenReturn(statement);
+		Mockito.when(statement.executeQuery()).thenReturn(columns);
 		Mockito.when(columns.next()).thenReturn(true, false);
-		Mockito.when(columns.getString("ColumnName")).thenReturn("region");
-		Mockito.when(columns.getString("DataType")).thenReturn("STRING");
-		Mockito.when(columns.getString("Category")).thenReturn("ATTRIBUTE");
+		Mockito.when(columns.getString("column_name")).thenReturn("region");
+		Mockito.when(columns.getString("datatype")).thenReturn("STRING");
+		Mockito.when(columns.getString("category")).thenReturn("ATTRIBUTE");
 
 		Assertions
 			.assertThatThrownBy(
-					() -> IoTDB.validateTableModelSchema(statement, config.getDbName(), table.getName(), table, true))
+					() -> IoTDB.validateTableModelSchema(connection, config.getDbName(), table.getName(), table, true))
 			.isInstanceOf(SQLException.class)
 			.hasMessageContaining("conflicts");
+		Mockito.verify(statement).setString(1, "factory");
+		Mockito.verify(statement).setString(2, "sensor_reading");
 	}
 
 	@Test
@@ -289,20 +303,26 @@ class IoTDBTest {
 		Table table = new Table();
 		table.setName("sensor_reading");
 		table.setColumns(Set.of(temperature));
-		Statement statement = Mockito.mock(Statement.class);
+		Connection connection = Mockito.mock(Connection.class);
+		PreparedStatement statement = Mockito.mock(PreparedStatement.class);
 		ResultSet columns = Mockito.mock(ResultSet.class);
-		Mockito.when(statement.executeQuery("DESCRIBE \"factory\".\"sensor_reading\"")).thenReturn(columns);
+		Mockito.when(connection.prepareStatement(
+				"SELECT column_name, datatype, category FROM information_schema.columns WHERE database = ? AND table_name = ?"))
+			.thenReturn(statement);
+		Mockito.when(statement.executeQuery()).thenReturn(columns);
 		Mockito.when(columns.next()).thenReturn(false);
 
 		Assertions
 			.assertThatCode(
-					() -> IoTDB.validateTableModelSchema(statement, config.getDbName(), table.getName(), table, true))
+					() -> IoTDB.validateTableModelSchema(connection, config.getDbName(), table.getName(), table, true))
 			.doesNotThrowAnyException();
 		Assertions
 			.assertThatThrownBy(
-					() -> IoTDB.validateTableModelSchema(statement, config.getDbName(), table.getName(), table, false))
+					() -> IoTDB.validateTableModelSchema(connection, config.getDbName(), table.getName(), table, false))
 			.isInstanceOf(SQLException.class)
 			.hasMessageContaining("missing requested column");
+		Mockito.verify(statement, Mockito.times(2)).setString(1, "factory");
+		Mockito.verify(statement, Mockito.times(2)).setString(2, "sensor_reading");
 	}
 
 	@Test
